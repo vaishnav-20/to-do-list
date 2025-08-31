@@ -1,0 +1,180 @@
+import tkinter as tk
+from tkinter import ttk, messagebox
+from tkcalendar import DateEntry
+import sqlite3
+from datetime import datetime
+
+# ---------------- Database Setup ---------------- #
+def init_db():
+    conn = sqlite3.connect("tasks.db")
+    cursor = conn.cursor()
+    cursor.execute('''CREATE TABLE IF NOT EXISTS tasks (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        task TEXT NOT NULL,
+                        category TEXT,
+                        due_date TEXT,
+                        status TEXT,
+                        created_at TEXT)''')
+    conn.commit()
+    conn.close()
+
+# ---------------- ToDoApp Class ---------------- #
+class ToDoApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Creative To-Do List App")
+        self.root.geometry("850x600")
+        self.root.configure(bg="#1E1E2F")  # Dark modern theme
+
+        # Title Label
+        title = tk.Label(
+            root,
+            text="✨ My To-Do List ✨",
+            font=("Comic Sans MS", 22, "bold"),
+            fg="#FFD700",
+            bg="#1E1E2F"
+        )
+        title.pack(pady=15)
+
+        # Frame for Inputs
+        frame = tk.Frame(root, bg="#2C2C3C")
+        frame.pack(pady=10, padx=20, fill="x")
+
+        # Task Entry
+        tk.Label(frame, text="Task:", font=("Arial", 12), fg="white", bg="#2C2C3C").grid(row=0, column=0, padx=10, pady=10, sticky="w")
+        self.task_entry = tk.Entry(frame, font=("Arial", 12), width=40, bg="#F9F9F9", fg="black")
+        self.task_entry.grid(row=0, column=1, padx=10, pady=10)
+
+        # Category Dropdown
+        tk.Label(frame, text="Category:", font=("Arial", 12), fg="white", bg="#2C2C3C").grid(row=1, column=0, padx=10, pady=10, sticky="w")
+        self.category = ttk.Combobox(frame, values=["Work", "Personal", "Shopping", "Study", "Others"], font=("Arial", 12), state="readonly")
+        self.category.grid(row=1, column=1, padx=10, pady=10)
+        self.category.current(0)
+
+        # Due Date Picker
+        tk.Label(frame, text="Due Date:", font=("Arial", 12), fg="white", bg="#2C2C3C").grid(row=2, column=0, padx=10, pady=10, sticky="w")
+        self.due_date = DateEntry(frame, font=("Arial", 12), width=15, background="darkblue", foreground="white", borderwidth=2, date_pattern="yyyy-mm-dd")
+        self.due_date.grid(row=2, column=1, padx=10, pady=10, sticky="w")
+
+        # Buttons
+        button_frame = tk.Frame(root, bg="#1E1E2F")
+        button_frame.pack(pady=15)
+
+        add_btn = tk.Button(button_frame, text="Add Task", font=("Arial", 12, "bold"), bg="#4CAF50", fg="white", width=12, command=self.add_task)
+        add_btn.grid(row=0, column=0, padx=10)
+
+        delete_btn = tk.Button(button_frame, text="Delete Task", font=("Arial", 12, "bold"), bg="#E74C3C", fg="white", width=12, command=self.delete_task)
+        delete_btn.grid(row=0, column=1, padx=10)
+
+        complete_btn = tk.Button(button_frame, text="Mark Completed", font=("Arial", 12, "bold"), bg="#3498DB", fg="white", width=15, command=self.mark_completed)
+        complete_btn.grid(row=0, column=2, padx=10)
+
+        # Task Display with Scrollbar
+        display_frame = tk.Frame(root, bg="#1E1E2F")
+        display_frame.pack(fill="both", expand=True, padx=20, pady=20)
+
+        self.task_tree = ttk.Treeview(display_frame, columns=("ID", "Task", "Category", "Due Date", "Status", "Created At"), show="headings", height=12)
+        
+        # Define Columns
+        self.task_tree.heading("ID", text="ID")
+        self.task_tree.heading("Task", text="Task")
+        self.task_tree.heading("Category", text="Category")
+        self.task_tree.heading("Due Date", text="Due Date")
+        self.task_tree.heading("Status", text="Status")
+        self.task_tree.heading("Created At", text="Created At")
+
+        self.task_tree.column("ID", width=40, anchor="center")
+        self.task_tree.column("Task", width=200, anchor="w")
+        self.task_tree.column("Category", width=120, anchor="center")
+        self.task_tree.column("Due Date", width=100, anchor="center")
+        self.task_tree.column("Status", width=100, anchor="center")
+        self.task_tree.column("Created At", width=150, anchor="center")
+
+        # Add Vertical Scrollbar
+        vsb = ttk.Scrollbar(display_frame, orient="vertical", command=self.task_tree.yview)
+        self.task_tree.configure(yscrollcommand=vsb.set)
+        vsb.pack(side="right", fill="y")
+
+        # Add Horizontal Scrollbar
+        hsb = ttk.Scrollbar(display_frame, orient="horizontal", command=self.task_tree.xview)
+        self.task_tree.configure(xscrollcommand=hsb.set)
+        hsb.pack(side="bottom", fill="x")
+
+        self.task_tree.pack(fill="both", expand=True)
+
+        self.view_tasks()
+
+    # ---------------- Functions ---------------- #
+    def add_task(self):
+        task = self.task_entry.get().strip()
+        category = self.category.get()
+        due_date = self.due_date.get_date()
+
+        if not task:
+            messagebox.showerror("Error", "Task cannot be empty!")
+            return
+
+        # Validate due date
+        if due_date < datetime.now().date():
+            messagebox.showerror("Error", "Due date cannot be in the past!")
+            return
+
+        conn = sqlite3.connect("tasks.db")
+        cursor = conn.cursor()
+        cursor.execute("INSERT INTO tasks (task, category, due_date, status, created_at) VALUES (?, ?, ?, ?, ?)",
+                       (task, category, due_date.strftime("%Y-%m-%d"), "Pending", datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+        conn.commit()
+        conn.close()
+
+        self.task_entry.delete(0, tk.END)
+        self.view_tasks()
+
+    def view_tasks(self):
+        for row in self.task_tree.get_children():
+            self.task_tree.delete(row)
+
+        conn = sqlite3.connect("tasks.db")
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM tasks ORDER BY due_date ASC")
+        rows = cursor.fetchall()
+        conn.close()
+
+        for row in rows:
+            self.task_tree.insert("", tk.END, values=row)
+
+    def delete_task(self):
+        selected = self.task_tree.selection()
+        if not selected:
+            messagebox.showwarning("Warning", "Select a task to delete!")
+            return
+
+        task_id = self.task_tree.item(selected[0])["values"][0]
+        conn = sqlite3.connect("tasks.db")
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM tasks WHERE id=?", (task_id,))
+        conn.commit()
+        conn.close()
+
+        self.view_tasks()
+
+    def mark_completed(self):
+        selected = self.task_tree.selection()
+        if not selected:
+            messagebox.showwarning("Warning", "Select a task to mark as completed!")
+            return
+
+        task_id = self.task_tree.item(selected[0])["values"][0]
+        conn = sqlite3.connect("tasks.db")
+        cursor = conn.cursor()
+        cursor.execute("UPDATE tasks SET status=? WHERE id=?", ("Completed", task_id))
+        conn.commit()
+        conn.close()
+
+        self.view_tasks()
+
+# ---------------- Run App ---------------- #
+if __name__ == "__main__":
+    init_db()
+    root = tk.Tk()
+    app = ToDoApp(root)
+    root.mainloop()
